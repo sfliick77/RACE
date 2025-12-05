@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Taxi City: Versao Leve</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: sans-serif; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+        canvas { display: block; }
+        
+        /* UI GERAL */
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; display: flex; display: -webkit-flex; 
+            flex-direction: column; -webkit-flex-direction: column;
+            justify-content: center; -webkit-justify-content: center;
+            align-items: center; -webkit-align-items: center;
+        }
+        
+        .btn-ui {
+            pointer-events: auto; background: #ff9900; /* Fallback */
+            background: linear-gradient(45deg, #ff9900, #ff5500);
+            border: none; padding: 15px 40px; color: white; font-size: 20px;
+            font-weight: bold; border-radius: 30px; margin: 10px; cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5); text-transform: uppercase;
+        }
+        .btn-ui:active { transform: scale(0.95); -webkit-transform: scale(0.95); }
+        .btn-secondary { background: #444; background: linear-gradient(45deg, #555, #333); }
+
+        .btn-small {
+            padding: 8px 15px; font-size: 14px; position: absolute; top: 20px;
+            z-index: 100; border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        #menu-screen { background: rgba(0, 0, 0, 0.7); z-index: 10; }
+        h1 { color: white; font-size: 40px; text-shadow: 0 0 10px #ff9900; margin-bottom: 10px; text-align: center; }
+        
+        #shop-screen { background: rgba(0, 0, 0, 0.85); z-index: 11; display: none; }
+        .shop-info { color: white; margin-bottom: 15px; font-size: 18px; text-align: center; }
+        .price-tag { color: #ffd700; font-weight: bold; font-size: 22px; }
+
+        #game-hud { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        /* MINIMAPA */
+        #minimap-container {
+            position: absolute; top: 20px; left: 20px;
+            width: 100px; height: 100px;
+            background: rgba(0,0,0,0.5); border: 2px solid #fff;
+            border-radius: 50%; overflow: hidden;
+            z-index: 90;
+        }
+        #minimap-content {
+            position: relative; width: 100%; height: 100%;
+            transform-origin: center;
+        }
+        .mm-player { position: absolute; width: 6px; height: 6px; background: cyan; border-radius: 50%; top: 50%; left: 50%; margin-left:-3px; margin-top:-3px; z-index: 2; }
+        .mm-obj { position: absolute; width: 8px; height: 8px; background: lime; border-radius: 50%; margin-left:-4px; margin-top:-4px; z-index: 1; }
+
+        /* Painel Missao */
+        #mission-panel {
+            position: absolute; top: 20px; left: 50%; margin-left: -100px; width: 200px;
+            background: rgba(0,0,0,0.7); padding: 10px; border-radius: 10px;
+            color: white; text-align: center; border: 2px solid white;
+        }
+        #mission-text { font-size: 16px; font-weight: bold; display: block; }
+        #mission-timer { font-size: 22px; color: #ff4444; font-weight: bold; display: none; margin-top: 5px; }
+
+        .coin-counter {
+            position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.6);
+            color: #ffd700; padding: 10px 20px; border-radius: 20px; font-size: 24px;
+            font-weight: bold; border: 2px solid #ffd700;
+        }
+
+        /* Controles */
+        #controls {
+            position: absolute; bottom: 20px; width: 100%; height: 150px;
+            pointer-events: none; display: none; 
+            display: -webkit-flex; justify-content: space-between; -webkit-justify-content: space-between;
+            padding: 0 20px; box-sizing: border-box;
+        }
+        .control-group { pointer-events: auto; display: flex; display: -webkit-flex; gap: 15px; }
+        .btn-ctrl {
+            width: 70px; height: 70px; background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255,255,255,0.5); border-radius: 50%;
+            display: flex; display: -webkit-flex; align-items: center; -webkit-align-items: center; justify-content: center; -webkit-justify-content: center;
+            font-size: 30px; color: white; user-select: none;
+        }
+        .btn-ctrl:active { background: rgba(255, 255, 255, 0.5); }
+        .pedals { flex-direction: column; -webkit-flex-direction: column; justify-content: flex-end; -webkit-justify-content: flex-end; }
+        .pedals .btn-ctrl { border-radius: 15px; height: 60px; font-size: 20px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- MENU -->
+    <div id="menu-screen" class="ui-layer">
+        <h1>TAXI CITY LITE</h1>
+        <p style="color:#aaa; margin-bottom: 20px;">Compativel com PC antigo e Mobile</p>
+        <button class="btn-ui" onclick="startGame()">JOGAR</button>
+        <button class="btn-ui btn-secondary" onclick="openShop()">GARAGEM</button>
+        <div style="color:white; margin-top:20px">Moedas: <span id="menu-money">0</span></div>
+    </div>
+
+    <!-- LOJA -->
+    <div id="shop-screen" class="ui-layer">
+        <h1>GARAGEM</h1>
+        <div class="shop-info">
+            <div id="shop-car-name">Carro</div>
+            <div id="shop-car-price" class="price-tag">Preco</div>
+        </div>
+        <div style="pointer-events: auto;">
+            <button class="btn-ui btn-secondary" style="padding: 10px 20px;" onclick="prevCar()"> &lt; </button>
+            <button class="btn-ui" id="btn-buy-equip" onclick="buyOrEquip()">EQUIPAR</button>
+            <button class="btn-ui btn-secondary" style="padding: 10px 20px;" onclick="nextCar()"> &gt; </button>
+        </div>
+        <button class="btn-ui btn-secondary" style="margin-top: 20px; font-size: 14px;" onclick="closeShop()">VOLTAR</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="game-hud">
+        <div id="minimap-container">
+            <div id="minimap-content">
+                <div class="mm-player"></div>
+                <div class="mm-obj" id="mm-target"></div>
+            </div>
+        </div>
+
+        <button class="btn-ui btn-small" style="right: 150px; top: 20px;" onclick="exitToMenu()">MENU</button>
+        <button class="btn-ui btn-small" style="right: 230px; top: 20px;" id="btn-sound" onclick="toggleSound()">SOM</button>
+
+        <div id="mission-panel">
+            <span id="mission-text">Siga a SETA</span>
+            <div id="mission-timer">00:00</div>
+        </div>
+        <div class="coin-counter"><span style="color:#ffd700; margin-right:5px;">$</span> <span id="game-money">0</span></div>
+        
+        <div id="controls">
+            <div class="control-group arrows">
+                <div class="btn-ctrl" id="btn-left">&lt;</div>
+                <div class="btn-ctrl" id="btn-right">&gt;</div>
+            </div>
+            <div class="control-group pedals">
+                <div class="btn-ctrl" id="btn-gas">^</div>
+                <div class="btn-ctrl" id="btn-brake">v</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js R100 (Versão antiga para compatibilidade) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/100/three.min.js"></script>
+
+    <script>
+        // --- GERENCIADOR DE AUDIO (Modo ES5) ---
+        var SoundManager = function() {
+            this.ctx = null; 
+            this.enabled = true; 
+            this.osc = null;
+        };
+
+        SoundManager.prototype.init = function() { 
+            if (!this.ctx) { 
+                var AC = window.AudioContext || window.webkitAudioContext; 
+                if (AC) {
+                    this.ctx = new AC(); 
+                }
+            } 
+            if(this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); 
+        };
+
+        SoundManager.prototype.playTone = function(f, t, d, v) {
+            if(!this.enabled || !this.ctx) return;
+            if(v === undefined) v = 0.1;
+            var o = this.ctx.createOscillator(); 
+            var g = this.ctx.createGain();
+            o.type = t; 
+            o.frequency.value = f; 
+            g.gain.value = v;
+            // Fallback para browsers que nao suportam exponentialRamp
+            try {
+                g.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + d);
+            } catch(e) {
+                g.gain.value = 0; // Corte seco em browser muito antigo
+            }
+            o.connect(g); 
+            g.connect(this.ctx.destination);
+            o.start(); 
+            o.stop(this.ctx.currentTime + d);
+        };
+
+        SoundManager.prototype.startEngine = function() {
+            if(!this.enabled || !this.ctx || this.osc) return;
+            this.osc = this.ctx.createOscillator(); 
+            this.g = this.ctx.createGain();
+            this.osc.type = 'sawtooth'; 
+            this.osc.frequency.value = 50; 
+            this.g.gain.value = 0.03;
+            this.osc.connect(this.g); 
+            this.g.connect(this.ctx.destination); 
+            this.osc.start();
+        };
+
+        SoundManager.prototype.stopEngine = function() { 
+            if(this.osc){ this.osc.stop(); this.osc = null; } 
+        };
+
+        SoundManager.prototype.updatePitch = function(s) { 
+            if(this.osc && this.ctx) {
+                var freq = 50 + (Math.abs(s) * 100);
+                // Fallback de setTargetAtTime
+                if(this.osc.frequency.setTargetAtTime) {
+                    this.osc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1); 
+                } else {
+                    this.osc.frequency.value = freq;
+                }
+            }
+        };
+
+        SoundManager.prototype.toggle = function() { 
+            this.enabled = !this.enabled; 
+            if(!this.enabled) this.stopEngine(); 
+            else if(gameMode === 'PLAY') this.startEngine(); 
+            return this.enabled; 
+        };
+
+        var sound = new SoundManager();
+
+        // --- DADOS ---
+        var playerData = { money: 0, ownedSkins: [0], equippedSkin: 0 };
+        if(window.localStorage && localStorage.getItem('taxiUltimateData')) {
+            try {
+                playerData = JSON.parse(localStorage.getItem('taxiUltimateData'));
+            } catch(e) {}
+        }
+        
+        function saveData() { 
+            if(window.localStorage) {
+                localStorage.setItem('taxiUltimateData', JSON.stringify(playerData)); 
+            }
+            updateUI(); 
+        }
+
+        var cars = [
+            { id: 0, name: "Sedan Basico", type: "sedan", color: 0xff0000, price: 0 },
+            { id: 1, name: "Pickup Leve", type: "pickup", color: 0x222222, price: 200 },
+            { id: 2, name: "Esportivo GT", type: "sport", color: 0xffcc00, price: 600 }
+        ];
+
+        // --- THREE.JS SETUP ---
+        var scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 20, 100);
+
+        var camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        var renderer = new THREE.WebGLRenderer({ antialias: false }); // Antialias false para performance
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.BasicShadowMap; // Sombra simples
+        document.body.appendChild(renderer.domElement);
+
+        // ILUMINACAO
+        var ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+        scene.add(ambientLight);
+        
+        var sunLight = new THREE.DirectionalLight(0xffffff, 1);
+        sunLight.position.set(50, 100, 50);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024; // Textura menor para performance
+        sunLight.shadow.mapSize.height = 1024;
+        scene.add(sunLight);
+
+        // Chao
+        var planeGeo = new THREE.PlaneGeometry(1000, 1000);
+        var planeMat = new THREE.MeshPhongMaterial({ color: 0x1a1a1a });
+        var plane = new THREE.Mesh(planeGeo, planeMat);
+        plane.rotation.x = -Math.PI / 2; 
+        plane.receiveShadow = true;
+        scene.add(plane);
+
+        // --- OBJETOS ---
+        var buildings = [];
+        var obstacles = [];
+        var buildingGeo = new THREE.BoxGeometry(1, 1, 1);
+        var buildingMat = new THREE.MeshPhongMaterial({ color: 0x555555 });
+        
+        var treeTrunkMat = new THREE.MeshLambertMaterial({color: 0x8B4513});
+        var treeLeavesMat = new THREE.MeshLambertMaterial({color: 0x228B22});
+        var crateMat = new THREE.MeshLambertMaterial({color: 0xcd853f});
+
+        function createTree(x, z) {
+            var group = new THREE.Group();
+            var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 1.5, 6), treeTrunkMat);
+            trunk.position.y = 0.75;
+            var leaves = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 8), treeLeavesMat);
+            leaves.position.y = 2.5;
+            group.add(trunk); group.add(leaves);
+            group.position.set(x, 0, z);
+            scene.add(group);
+            buildings.push({x:x, z:z, w:1, d:1});
+        }
+
+        function createCrate(x, z) {
+            var mesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), crateMat);
+            mesh.position.set(x, 0.75, z);
+            mesh.castShadow = true; mesh.receiveShadow = true;
+            scene.add(mesh);
+            obstacles.push({ mesh: mesh, x: x, z: z, r: 1.5 });
+        }
+
+        function createCity() {
+            for (var i = 0; i < 300; i++) {
+                var x = (Math.random() - 0.5) * 800;
+                var z = (Math.random() - 0.5) * 800;
+                if (Math.abs(x) < 50 && Math.abs(z) < 50) continue;
+
+                var type = Math.random();
+                
+                if (type > 0.3) {
+                    var w = Math.random() * 6 + 4; 
+                    var d = Math.random() * 6 + 4; 
+                    var h = Math.random() * 30 + 5;
+                    var mesh = new THREE.Mesh(buildingGeo, buildingMat);
+                    mesh.position.set(x, h/2, z); 
+                    mesh.scale.set(w, h, d);
+                    mesh.castShadow = true; 
+                    mesh.receiveShadow = true;
+                    scene.add(mesh);
+                    buildings.push({ x:x, z:z, w:w, d:d });
+                } else if (type > 0.1) {
+                    createTree(x, z);
+                } else {
+                    createCrate(x, z);
+                }
+            }
+        }
+        createCity();
+
+        // --- CARRO ---
+        var carGroup = new THREE.Group();
+        var headLights = new THREE.Group();
+        scene.add(carGroup);
+
+        function buildCarModel(carData) {
+            while(carGroup.children.length > 0) carGroup.remove(carGroup.children[0]);
+            // Limpeza manual de farois para versoes antigas
+            for(var i = headLights.children.length - 1; i >= 0; i--) {
+                headLights.remove(headLights.children[i]);
+            }
+
+            var colMat = new THREE.MeshPhongMaterial({ color: carData.color });
+
+            if (carData.type === 'sedan') {
+                var b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 4), colMat); b.position.y=0.6; b.castShadow=true; carGroup.add(b);
+                var r = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 2.2), colMat); r.position.set(0,1.3,-0.4); carGroup.add(r);
+            } else if (carData.type === 'pickup') {
+                var b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1, 4.5), colMat); b.position.y=0.9; b.castShadow=true; carGroup.add(b);
+                var c = new THREE.Mesh(new THREE.BoxGeometry(2, 0.7, 1.5), colMat); c.position.set(0,1.75,0.5); carGroup.add(c);
+            } else {
+                var b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, 4.2), colMat); b.position.y=0.5; b.castShadow=true; carGroup.add(b);
+                var s = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 0.5), colMat); s.position.set(0,1.0,-1.9); carGroup.add(s);
+            }
+
+            var wGeo = new THREE.CylinderGeometry(0.4,0.4,0.4,16); 
+            var wMat = new THREE.MeshBasicMaterial({color:0x000000});
+            var positions = [[1.1,1.2],[-1.1,1.2],[1.1,-1.2],[-1.1,-1.2]];
+            
+            for(var j=0; j<positions.length; j++) {
+                var p = positions[j];
+                var w = new THREE.Mesh(wGeo, wMat); 
+                w.rotation.z = Math.PI/2; 
+                w.position.set(p[0],0.4,p[1]); 
+                carGroup.add(w);
+            }
+
+            // Farois
+            var hlL = new THREE.SpotLight(0xffffff, 0);
+            hlL.angle = 0.5; hlL.penumbra = 0.5; hlL.decay = 2; hlL.distance = 40;
+            hlL.position.set(0.8, 0.8, 1.8); hlL.target.position.set(0.8, 0, 10);
+            carGroup.add(hlL); carGroup.add(hlL.target);
+            
+            var hlR = hlL.clone();
+            hlR.position.set(-0.8, 0.8, 1.8); hlR.target.position.set(-0.8, 0, 10);
+            carGroup.add(hlR); carGroup.add(hlR.target);
+
+            headLights.add(hlL); headLights.add(hlR);
+        }
+
+        // --- PARTICULAS ---
+        var particles = [];
+        var particleGeo = new THREE.PlaneGeometry(0.5, 0.5);
+        var particleMat = new THREE.MeshBasicMaterial({ color: 0xaaaaaa, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+
+        function emitSmoke() {
+            if(Math.random() > 0.3) return; 
+            var p = new THREE.Mesh(particleGeo, particleMat);
+            var offset = (Math.random() > 0.5 ? 1 : -1);
+            var worldPos = new THREE.Vector3(offset * 1.1, 0.2, -1.2).applyMatrix4(carGroup.matrixWorld);
+            p.position.copy(worldPos);
+            p.rotation.x = -Math.PI/2;
+            p.userData = { life: 1.0 }; 
+            scene.add(p);
+            particles.push(p);
+        }
+
+        function updateParticles() {
+            for (var i = particles.length - 1; i >= 0; i--) {
+                var p = particles[i];
+                p.userData.life -= 0.03;
+                p.position.y += 0.05; 
+                p.scale.multiplyScalar(1.05);
+                p.material.opacity = p.userData.life * 0.5;
+                
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // --- SETA E MISSAO ---
+        var guideArrow = new THREE.Group();
+        var am = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.5, 16), new THREE.MeshBasicMaterial({color:0xffff00, transparent:true, opacity:0.6}));
+        am.rotation.x=Math.PI/2; am.position.z=1.5; guideArrow.add(am); scene.add(guideArrow);
+        
+        var marker = new THREE.Group();
+        var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,100,16), new THREE.MeshBasicMaterial({color:0x00ff00, transparent:true, opacity:0.3}));
+        beam.position.y=50; marker.add(beam);
+        scene.add(marker);
+
+        var missionState='WAITING';
+        var missionTimer=0;
+        
+        function setMission() {
+            var valid=false;
+            var cx, cz;
+            while(!valid) {
+                valid=true; 
+                cx=(Math.random()-0.5)*700; 
+                cz=(Math.random()-0.5)*700;
+                for(var i=0; i<buildings.length; i++) {
+                    var b = buildings[i];
+                    if(Math.abs(cx-b.x)<b.w && Math.abs(cz-b.z)<b.d) valid=false;
+                }
+                if(carGroup.position.distanceTo(new THREE.Vector3(cx,0,cz)) < 200) valid=false;
+            }
+            marker.position.set(cx,0,cz);
+        }
+        setMission();
+
+        // --- LOGICA ---
+        var inputs={up:false,down:false,left:false,right:false};
+        var speed=0, angle=0, gameMode='MENU';
+        var dayTime = 0;
+
+        function setupTouch(id, k) {
+            var el=document.getElementById(id);
+            if(!el) return;
+            var on = function(e){ if(e.preventDefault) e.preventDefault(); inputs[k]=true; el.style.background="rgba(255,255,255,0.6)"; };
+            var off = function(e){ if(e.preventDefault) e.preventDefault(); inputs[k]=false; el.style.background="rgba(255,255,255,0.2)"; };
+            
+            el.addEventListener('touchstart', on); el.addEventListener('touchend', off);
+            el.addEventListener('mousedown', on); el.addEventListener('mouseup', off);
+        }
+        setupTouch('btn-gas','up'); setupTouch('btn-brake','down'); setupTouch('btn-left','left'); setupTouch('btn-right','right');
+
+        document.addEventListener('keydown', function(e){
+            if(gameMode==='PLAY'){
+                if(e.key==='w'||e.key==='ArrowUp')inputs.up=true;
+                if(e.key==='s'||e.key==='ArrowDown')inputs.down=true;
+                if(e.key==='a'||e.key==='ArrowLeft')inputs.left=true;
+                if(e.key==='d'||e.key==='ArrowRight')inputs.right=true;
+            }
+        });
+        document.addEventListener('keyup', function(e){
+            if(gameMode==='PLAY'){
+                if(e.key==='w'||e.key==='ArrowUp')inputs.up=false;
+                if(e.key==='s'||e.key==='ArrowDown')inputs.down=false;
+                if(e.key==='a'||e.key==='ArrowLeft')inputs.left=false;
+                if(e.key==='d'||e.key==='ArrowRight')inputs.right=false;
+            }
+        });
+
+        // Funcoes Globais
+        window.startGame = function() { sound.init(); gameMode='PLAY'; document.getElementById('menu-screen').style.display='none'; document.getElementById('game-hud').style.display='block'; document.getElementById('controls').style.display='flex'; buildCarModel(cars[playerData.equippedSkin]); sound.startEngine(); };
+        window.exitToMenu = function() { gameMode='MENU'; sound.stopEngine(); speed=0; document.getElementById('game-hud').style.display='none'; document.getElementById('menu-screen').style.display='flex'; };
+        
+        var shopIdx=0;
+        window.openShop = function() { gameMode='SHOP'; document.getElementById('menu-screen').style.display='none'; document.getElementById('shop-screen').style.display='block'; updateShopUI(); };
+        window.closeShop = function() { gameMode='MENU'; buildCarModel(cars[playerData.equippedSkin]); document.getElementById('shop-screen').style.display='none'; document.getElementById('menu-screen').style.display='flex'; };
+        
+        function updateShopUI() { 
+            var c=cars[shopIdx]; document.getElementById('shop-car-name').innerText=c.name; 
+            var btn=document.getElementById('btn-buy-equip'); var pr=document.getElementById('shop-car-price');
+            buildCarModel(c);
+            
+            var owned = false;
+            for(var i=0; i<playerData.ownedSkins.length; i++) {
+                if(playerData.ownedSkins[i] === c.id) owned = true;
+            }
+
+            if(owned) { 
+                pr.innerText="OK"; pr.style.color="#0f0"; 
+                if(playerData.equippedSkin===c.id) { btn.innerText="EQUIPADO"; btn.disabled=true; }
+                else { btn.innerText="EQUIPAR"; btn.disabled=false; }
+            } else { 
+                pr.innerText=c.price+" $"; pr.style.color="#ffd700"; 
+                btn.innerText="COMPRAR"; btn.disabled=false; 
+            }
+        }
+        window.prevCar = function(){shopIdx=(shopIdx>0)?shopIdx-1:cars.length-1;updateShopUI();};
+        window.nextCar = function(){shopIdx=(shopIdx<cars.length-1)?shopIdx+1:0;updateShopUI();};
+        
+        window.buyOrEquip = function(){
+            var c=cars[shopIdx]; 
+            var owned = false;
+            for(var i=0; i<playerData.ownedSkins.length; i++) if(playerData.ownedSkins[i] === c.id) owned = true;
+
+            if(owned){
+                playerData.equippedSkin=c.id; saveData(); updateShopUI();
+            } else if(playerData.money>=c.price){
+                playerData.money-=c.price; playerData.ownedSkins.push(c.id); playerData.equippedSkin=c.id; saveData(); updateShopUI();
+            } else {
+                alert("Sem moedas!");
+            }
+        };
+
+        window.toggleSound = function() {
+            sound.toggle();
+        };
+
+        function updateUI(){document.getElementById('menu-money').innerText=playerData.money; document.getElementById('game-money').innerText=playerData.money;}
+
+        // --- LOOP ---
+        var clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            var dt = clock.getDelta();
+
+            // Dia Noite
+            dayTime += dt * 0.05;
+            var sunY = Math.sin(dayTime) * 100;
+            var sunZ = Math.cos(dayTime) * 100;
+            sunLight.position.set(50, sunY, sunZ);
+            
+            var r, g, b;
+            if (sunY > 20) { r=135/255; g=206/255; b=235/255; }
+            else if (sunY > -10) { r=255/255; g=140/255; b=0; }
+            else { r=5/255; g=5/255; b=16/255; }
+            
+            scene.background.setRGB(r, g, b);
+            scene.fog.color.setRGB(r, g, b);
+
+            var isNight = sunY < 0;
+            // Loop seguro nos farois
+            for(var h=0; h<headLights.children.length; h++) {
+                var l = headLights.children[h];
+                if(l.type === "SpotLight") l.intensity = isNight ? 2 : 0;
+            }
+            ambientLight.intensity = isNight ? 0.05 : 0.6;
+
+            if (gameMode === 'PLAY') {
+                if(inputs.up) speed+=0.02; if(inputs.down) speed-=0.02;
+                speed *= 0.98;
+                if(Math.abs(speed)>0.1) {
+                    if(inputs.left) { angle+=0.05*((speed>0)?1:-1); emitSmoke(); }
+                    if(inputs.right) { angle-=0.05*((speed>0)?1:-1); emitSmoke(); }
+                }
+
+                var vx = Math.sin(angle)*speed; 
+                var vz = Math.cos(angle)*speed;
+                var nextX = carGroup.position.x+vx; 
+                var nextZ = carGroup.position.z+vz;
+                
+                var hit=false;
+                for(var i=0; i<buildings.length; i++){
+                    var b = buildings[i];
+                    if(nextX>b.x-b.w/2-1.2 && nextX<b.x+b.w/2+1.2 && nextZ>b.z-b.d/2-1.2 && nextZ<b.z+b.d/2+1.2) hit=true;
+                }
+                
+                for(var j=0; j<obstacles.length; j++) {
+                    var o = obstacles[j];
+                    var dx = nextX-o.x; var dz = nextZ-o.z;
+                    var d = Math.sqrt(dx*dx + dz*dz);
+                    if(d < 2.5) {
+                        o.x += vx * 1.5; o.z += vz * 1.5;
+                        o.mesh.position.set(o.x, 0.75, o.z);
+                        o.mesh.rotation.y += Math.random()*0.1;
+                        speed *= 0.8;
+                    }
+                }
+
+                if(!hit) { carGroup.position.x=nextX; carGroup.position.z=nextZ; } else speed*=-0.5;
+                carGroup.rotation.y=angle;
+                sound.updatePitch(speed);
+
+                updateParticles();
+
+                guideArrow.position.copy(carGroup.position); guideArrow.position.y+=3.5; guideArrow.lookAt(marker.position.x, guideArrow.position.y, marker.position.z);
+
+                var dist = carGroup.position.distanceTo(new THREE.Vector3(marker.position.x,0,marker.position.z));
+                var txt = document.getElementById('mission-text'); 
+                var tim = document.getElementById('mission-timer');
+                var mmTarget = document.getElementById('mm-target');
+                
+                if(missionState==='WAITING') {
+                    beam.material.color.setHex(0x00ff00);
+                    txt.innerText="Passageiro (LUZ VERDE)"; txt.style.color="#0f0"; tim.style.display='none';
+                    mmTarget.style.background = 'lime';
+                    if(dist<5) { missionState='DELIVERING'; sound.playTone(600,'square',0.2); setMission(); missionTimer=60; }
+                } else {
+                    beam.material.color.setHex(0xff0000);
+                    txt.innerText="Destino (LUZ VERMELHA)"; txt.style.color="#f00"; tim.style.display='block';
+                    mmTarget.style.background = 'red';
+                    missionTimer-=dt; tim.innerText=Math.ceil(missionTimer);
+                    if(dist<5) { missionState='WAITING'; sound.playTone(800,'sine',0.4); playerData.money+=150; saveData(); setMission(); }
+                    if(missionTimer<=0) { missionState='WAITING'; setMission(); }
+                }
+
+                // MINIMAPA
+                var mmContent = document.getElementById('minimap-content');
+                mmContent.style.transform = 'rotate(' + (-angle) + 'rad)';
+                mmContent.style.webkitTransform = 'rotate(' + (-angle) + 'rad)';
+                
+                var relX = marker.position.x - carGroup.position.x;
+                var relZ = marker.position.z - carGroup.position.z;
+                var scale = 0.4; // Zoom do mapa
+                
+                mmTarget.style.left = (50 + relX * scale) + '%';
+                mmTarget.style.top = (50 + relZ * scale) + '%';
+
+                var camOff = new THREE.Vector3(0, 6, -12).applyMatrix4(carGroup.matrixWorld);
+                camera.position.lerp(camOff, 0.1); camera.lookAt(carGroup.position);
+
+            } else {
+                var t=Date.now()*0.0005;
+                camera.position.set(carGroup.position.x+Math.sin(t)*12, carGroup.position.y+6, carGroup.position.z+Math.cos(t)*12);
+                camera.lookAt(carGroup.position);
+            }
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', function() { 
+            camera.aspect=window.innerWidth/window.innerHeight; 
+            camera.updateProjectionMatrix(); 
+            renderer.setSize(window.innerWidth, window.innerHeight); 
+        });
+        
+        updateUI(); 
+        animate();
+    </script>
+</body>
+</html>
